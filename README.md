@@ -52,7 +52,8 @@ CNN confidence can be combined with OCR signals. Human decisions feed approved s
 
 - JWT authentication protects application routes.
 - Revoked tokens are persisted in PostgreSQL, so logout survives restarts.
-- Passwords use bcrypt and password-reset tokens are single-use.
+- Passwords are never stored in plaintext: the system uses **bcrypt** through Passlib, with deliberate computational cost to make offline attacks harder. Verification compares the supplied secret with the hash and never recovers the original password.
+- Password resets use single-use, expiring tokens. A corrective migration invalidates legacy values that were not valid bcrypt hashes instead of preserving an insecure default.
 - Totems are authenticated with device API keys and provisioned through a maintenance PIN.
 - Punch routes never accept an unauthenticated `user_id` from the request body.
 - Biometric requests include replay protection and liveness checks.
