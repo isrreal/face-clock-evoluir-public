@@ -1,0 +1,262 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1180 950" font-family="'Segoe UI','DejaVu Sans',Ubuntu,sans-serif">
+  <!-- ══════════════════════════════════════════════════════════════════
+       Face Clock Evoluir — Diagrama Entidade-Relacionamento
+       Fonte da verdade: app/models/*.py (SQLAlchemy). Editar lá primeiro.
+       Paleta alinhada ao docs/architecture.svg.
+  ══════════════════════════════════════════════════════════════════ -->
+  <rect x="0" y="0" width="1180" height="950" fill="#FBF6EC"/>
+
+  <!-- ── Título ── -->
+  <text x="40" y="46" font-size="21" font-weight="800" fill="#412402">Modelo de Dados — Diagrama ER</text>
+  <text x="40" y="65" font-size="11" fill="#8A7A63">Face Clock Evoluir · 10 tabelas · 6 relações (5 ON DELETE CASCADE, 1 SET NULL)</text>
+
+  <!-- ── Legenda ── -->
+  <g font-size="9.5">
+    <rect x="640" y="26" width="500" height="44" rx="8" fill="#FFFDF8" stroke="#D8CBB4" stroke-width="1.2"/>
+    <rect x="654" y="38" width="22" height="13" rx="3" fill="#854F0B"/>
+    <text x="665" y="48" text-anchor="middle" font-size="8" font-weight="700" fill="#FFF8EE">PK</text>
+    <rect x="682" y="38" width="22" height="13" rx="3" fill="none" stroke="#534AB7" stroke-width="1.2"/>
+    <text x="693" y="48" text-anchor="middle" font-size="8" font-weight="700" fill="#534AB7">UK</text>
+    <rect x="710" y="38" width="22" height="13" rx="3" fill="none" stroke="#993C1D" stroke-width="1.2"/>
+    <text x="721" y="48" text-anchor="middle" font-size="8" font-weight="700" fill="#993C1D">FK</text>
+    <!-- amostra 1:N cascade -->
+    <line x1="756" y1="44" x2="812" y2="44" stroke="#8A7460" stroke-width="1.5"/>
+    <line x1="762" y1="38" x2="762" y2="50" stroke="#8A7460" stroke-width="1.5"/>
+    <line x1="800" y1="44" x2="812" y2="38" stroke="#8A7460" stroke-width="1.5"/>
+    <line x1="800" y1="44" x2="812" y2="50" stroke="#8A7460" stroke-width="1.5"/>
+    <text x="818" y="48" fill="#412402">1 : N (CASCADE)</text>
+    <!-- amostra 1:N opcional -->
+    <line x1="920" y1="44" x2="976" y2="44" stroke="#8A7460" stroke-width="1.5" stroke-dasharray="5,4"/>
+    <circle cx="958" cy="44" r="4" fill="#FBF6EC" stroke="#8A7460" stroke-width="1.5"/>
+    <line x1="964" y1="44" x2="976" y2="38" stroke="#8A7460" stroke-width="1.5"/>
+    <line x1="964" y1="44" x2="976" y2="50" stroke="#8A7460" stroke-width="1.5"/>
+    <text x="982" y="48" fill="#412402">0..N opcional (SET NULL)</text>
+  </g>
+
+  <!-- ══ ARESTAS (por baixo dos cards) ══ -->
+  <g stroke="#8A7460" stroke-width="1.5" fill="none">
+    <!-- users 1─N face_embeddings -->
+    <path d="M300,165 H840 V140 H866"/>
+    <line x1="312" y1="159" x2="312" y2="171"/>
+    <line x1="866" y1="140" x2="880" y2="134"/><line x1="866" y1="140" x2="880" y2="140"/><line x1="866" y1="140" x2="880" y2="146"/>
+    <!-- users 1─N time_records -->
+    <path d="M300,200 H826 V345 H866"/>
+    <line x1="312" y1="194" x2="312" y2="206"/>
+    <line x1="866" y1="345" x2="880" y2="339"/><line x1="866" y1="345" x2="880" y2="345"/><line x1="866" y1="345" x2="880" y2="351"/>
+    <!-- users 1─N atestados -->
+    <path d="M300,240 H796 V584 H866"/>
+    <line x1="312" y1="234" x2="312" y2="246"/>
+    <line x1="866" y1="584" x2="880" y2="578"/><line x1="866" y1="584" x2="880" y2="584"/><line x1="866" y1="584" x2="880" y2="590"/>
+    <!-- users 1─N movimentacoes_banco -->
+    <path d="M300,300 H424 V620 H446"/>
+    <line x1="312" y1="294" x2="312" y2="306"/>
+    <line x1="446" y1="620" x2="460" y2="614"/><line x1="446" y1="620" x2="460" y2="620"/><line x1="446" y1="620" x2="460" y2="626"/>
+    <!-- users 1─N password_reset_tokens -->
+    <path d="M170,447 V546"/>
+    <line x1="164" y1="459" x2="176" y2="459"/>
+    <line x1="170" y1="546" x2="164" y2="560"/><line x1="170" y1="546" x2="170" y2="560"/><line x1="170" y1="546" x2="176" y2="560"/>
+    <!-- atestados 1─0..N movimentacoes_banco (SET NULL) -->
+    <path d="M880,641 H752" stroke-dasharray="5,4"/>
+    <line x1="868" y1="635" x2="868" y2="647"/>
+    <circle cx="746" cy="641" r="4" fill="#FBF6EC" stroke-dasharray="none"/>
+    <line x1="742" y1="641" x2="730" y2="635"/><line x1="742" y1="641" x2="730" y2="641"/><line x1="742" y1="641" x2="730" y2="647"/>
+  </g>
+
+  <!-- ══ CARD: users ══ -->
+  <g>
+    <rect x="40" y="120" width="260" height="327" rx="10" fill="#FFFDF8" stroke="#D8CBB4" stroke-width="1.2"/>
+    <path d="M50,120 h240 a10,10 0 0 1 10,10 v20 h-260 v-20 a10,10 0 0 1 10,-10 z" fill="#993C1D"/>
+    <text x="52" y="140" font-size="12.5" font-weight="800" fill="#FFF8EE">users</text>
+    <g font-size="10" fill="#412402">
+      <text x="52" y="167" font-weight="700" font-size="7.5" fill="#854F0B">PK</text><text x="76" y="167">id</text>
+      <text x="52" y="184" font-weight="700" font-size="7.5" fill="#534AB7">UK</text><text x="76" y="184">cpf</text>
+      <text x="52" y="201" font-weight="700" font-size="7.5" fill="#534AB7">UK</text><text x="76" y="201">matricula</text>
+      <text x="52" y="218" font-weight="700" font-size="7.5" fill="#534AB7">UK</text><text x="76" y="218">email</text>
+      <text x="76" y="235">nome_completo</text>
+      <text x="76" y="252">data_nascimento</text>
+      <text x="76" y="269">nivel_acesso</text>
+      <text x="76" y="286">password_hash</text>
+      <text x="76" y="303">banco_de_horas</text>
+      <text x="76" y="320">carga_horaria_diaria</text>
+      <text x="76" y="337">hora_entrada · hora_saida</text>
+      <text x="76" y="354">tolerancia_minutos</text>
+      <text x="76" y="371">dias_trabalho</text>
+      <text x="76" y="388">home_office</text>
+      <text x="76" y="405">ativo</text>
+      <text x="76" y="422">foto_perfil</text>
+      <text x="76" y="439" font-style="italic" fill="#8A7A63">… +9 (contato, contrato, timestamps)</text>
+    </g>
+    <g font-size="8.5" fill="#8A7A63" text-anchor="end" font-family="Consolas,monospace">
+      <text x="288" y="167">uuid</text><text x="288" y="184">varchar(11)</text><text x="288" y="201">varchar</text>
+      <text x="288" y="218">varchar?</text><text x="288" y="235">varchar</text><text x="288" y="252">date</text>
+      <text x="288" y="269">enum</text><text x="288" y="286">varchar</text><text x="288" y="303">float8</text>
+      <text x="288" y="320">float8?</text><text x="288" y="337">time?</text><text x="288" y="354">int?</text>
+      <text x="288" y="371">int[]?</text><text x="288" y="388">bool</text><text x="288" y="405">bool</text>
+      <text x="288" y="422">varchar?</text>
+    </g>
+  </g>
+
+  <!-- ══ CARD: face_embeddings ══ -->
+  <g>
+    <rect x="880" y="80" width="260" height="174" rx="10" fill="#FFFDF8" stroke="#D8CBB4" stroke-width="1.2"/>
+    <path d="M890,80 h240 a10,10 0 0 1 10,10 v20 h-260 v-20 a10,10 0 0 1 10,-10 z" fill="#993C1D"/>
+    <text x="892" y="100" font-size="12.5" font-weight="800" fill="#FFF8EE">face_embeddings</text>
+    <g font-size="10" fill="#412402">
+      <text x="892" y="127" font-weight="700" font-size="7.5" fill="#854F0B">PK</text><text x="916" y="127">id</text>
+      <text x="892" y="144" font-weight="700" font-size="7.5" fill="#993C1D">FK</text><text x="916" y="144">user_id → users</text>
+      <text x="916" y="161" font-weight="700" fill="#0F6E56">embedding</text>
+      <text x="916" y="178">pose</text>
+      <text x="916" y="195">quality</text>
+      <text x="916" y="212">model_version · device_id</text>
+      <text x="916" y="229">created_at</text>
+      <text x="916" y="246" font-style="italic" fill="#8A7A63">amostras filtradas por det_score</text>
+    </g>
+    <g font-size="8.5" fill="#8A7A63" text-anchor="end" font-family="Consolas,monospace">
+      <text x="1128" y="127">uuid</text><text x="1128" y="144">uuid</text>
+      <text x="1128" y="161" font-weight="700" fill="#0F6E56">vector(512)</text>
+      <text x="1128" y="178">varchar?</text><text x="1128" y="195">float8?</text><text x="1128" y="229">timestamptz</text>
+    </g>
+    <text x="886" y="268" font-size="9" font-style="italic" fill="#8A7A63">pgvector · identificação 1:N por KNN de cosseno</text>
+  </g>
+
+  <!-- ══ CARD: time_records ══ -->
+  <g>
+    <rect x="880" y="285" width="260" height="191" rx="10" fill="#FFFDF8" stroke="#D8CBB4" stroke-width="1.2"/>
+    <path d="M890,285 h240 a10,10 0 0 1 10,10 v20 h-260 v-20 a10,10 0 0 1 10,-10 z" fill="#854F0B"/>
+    <text x="892" y="305" font-size="12.5" font-weight="800" fill="#FFF8EE">time_records</text>
+    <g font-size="10" fill="#412402">
+      <text x="892" y="332" font-weight="700" font-size="7.5" fill="#854F0B">PK</text><text x="916" y="332">id</text>
+      <text x="892" y="349" font-weight="700" font-size="7.5" fill="#993C1D">FK</text><text x="916" y="349">user_id → users</text>
+      <text x="916" y="366">timestamp</text>
+      <text x="916" y="383">tipo</text>
+      <text x="916" y="400">metodo</text>
+      <text x="916" y="417">confidence</text>
+      <text x="916" y="434">desvio_minutos</text>
+      <text x="916" y="451">device_id</text>
+      <text x="916" y="468">created_at</text>
+    </g>
+    <g font-size="8.5" fill="#8A7A63" text-anchor="end" font-family="Consolas,monospace">
+      <text x="1128" y="332">uuid</text><text x="1128" y="349">uuid</text><text x="1128" y="366">timestamptz idx</text>
+      <text x="1128" y="383">enum TipoPonto</text><text x="1128" y="400">enum MetodoPonto</text>
+      <text x="1128" y="417">float8?</text><text x="1128" y="434">int?</text><text x="1128" y="451">varchar?</text>
+      <text x="1128" y="468">timestamptz</text>
+    </g>
+  </g>
+
+  <!-- ══ CARD: atestados ══ -->
+  <g>
+    <rect x="880" y="507" width="260" height="276" rx="10" fill="#FFFDF8" stroke="#D8CBB4" stroke-width="1.2"/>
+    <path d="M890,507 h240 a10,10 0 0 1 10,10 v20 h-260 v-20 a10,10 0 0 1 10,-10 z" fill="#0F6E56"/>
+    <text x="892" y="527" font-size="12.5" font-weight="800" fill="#FFF8EE">atestados</text>
+    <g font-size="10" fill="#412402">
+      <text x="892" y="554" font-weight="700" font-size="7.5" fill="#854F0B">PK</text><text x="916" y="554">id</text>
+      <text x="892" y="571" font-weight="700" font-size="7.5" fill="#534AB7">UK</text><text x="916" y="571">protocolo</text>
+      <text x="892" y="588" font-weight="700" font-size="7.5" fill="#993C1D">FK</text><text x="916" y="588">user_id → users</text>
+      <text x="916" y="605">tipo</text>
+      <text x="916" y="622">status</text>
+      <text x="916" y="639">dt_inicio · dt_fim</text>
+      <text x="916" y="656">dias_afastamento</text>
+      <text x="916" y="673">cid</text>
+      <text x="892" y="690" font-weight="700" font-size="7.5" fill="#534AB7">UK</text><text x="916" y="690">documento_hash</text>
+      <text x="916" y="707">ml_label · ml_confianca</text>
+      <text x="916" y="724">ml_aprovado</text>
+      <text x="916" y="741" font-weight="700" fill="#0F6E56">added_to_dataset</text>
+      <text x="916" y="758" font-style="italic" fill="#8A7A63">… +4 (documento, observações,</text>
+      <text x="916" y="772" font-style="italic" fill="#8A7A63">timestamps)</text>
+    </g>
+    <g font-size="8.5" fill="#8A7A63" text-anchor="end" font-family="Consolas,monospace">
+      <text x="1128" y="554">uuid</text><text x="1128" y="571">varchar</text><text x="1128" y="588">uuid</text>
+      <text x="1128" y="605">enum AtestadoTipo</text><text x="1128" y="622">enum AtestadoStatus</text>
+      <text x="1128" y="639">date</text><text x="1128" y="656">int</text><text x="1128" y="673">varchar?</text>
+      <text x="1128" y="690">char(64)?</text><text x="1128" y="724">bool</text>
+      <text x="1128" y="741" fill="#0F6E56">bool</text>
+    </g>
+    <text x="886" y="797" font-size="9" font-style="italic" fill="#8A7A63">added_to_dataset → amostragem p/ re-treino do classificador</text>
+  </g>
+
+  <!-- ══ CARD: password_reset_tokens ══ -->
+  <g>
+    <rect x="40" y="560" width="260" height="140" rx="10" fill="#FFFDF8" stroke="#D8CBB4" stroke-width="1.2"/>
+    <path d="M50,560 h240 a10,10 0 0 1 10,10 v20 h-260 v-20 a10,10 0 0 1 10,-10 z" fill="#534AB7"/>
+    <text x="52" y="580" font-size="12.5" font-weight="800" fill="#FFF8EE">password_reset_tokens</text>
+    <g font-size="10" fill="#412402">
+      <text x="52" y="607" font-weight="700" font-size="7.5" fill="#854F0B">PK</text><text x="76" y="607">id</text>
+      <text x="52" y="624" font-weight="700" font-size="7.5" fill="#993C1D">FK</text><text x="76" y="624">user_id → users</text>
+      <text x="52" y="641" font-weight="700" font-size="7.5" fill="#534AB7">UK</text><text x="76" y="641">token</text>
+      <text x="76" y="658">expires_at · used_at</text>
+      <text x="76" y="675">created_at</text>
+      <text x="76" y="692" font-style="italic" fill="#8A7A63">uso único, expira em 15 min</text>
+    </g>
+    <g font-size="8.5" fill="#8A7A63" text-anchor="end" font-family="Consolas,monospace">
+      <text x="288" y="607">uuid</text><text x="288" y="624">uuid</text><text x="288" y="641">text</text>
+      <text x="288" y="658">timestamptz</text><text x="288" y="675">timestamptz</text>
+    </g>
+  </g>
+
+  <!-- ══ CARD: movimentacoes_banco ══ -->
+  <g>
+    <rect x="460" y="560" width="270" height="191" rx="10" fill="#FFFDF8" stroke="#D8CBB4" stroke-width="1.2"/>
+    <path d="M470,560 h250 a10,10 0 0 1 10,10 v20 h-270 v-20 a10,10 0 0 1 10,-10 z" fill="#854F0B"/>
+    <text x="472" y="580" font-size="12.5" font-weight="800" fill="#FFF8EE">movimentacoes_banco</text>
+    <g font-size="10" fill="#412402">
+      <text x="472" y="607" font-weight="700" font-size="7.5" fill="#854F0B">PK</text><text x="496" y="607">id</text>
+      <text x="472" y="624" font-weight="700" font-size="7.5" fill="#993C1D">FK</text><text x="496" y="624">user_id → users</text>
+      <text x="472" y="641" font-weight="700" font-size="7.5" fill="#993C1D">FK</text><text x="496" y="641">atestado_id → atestados</text>
+      <text x="496" y="658">tipo</text>
+      <text x="496" y="675">titulo · meta_info</text>
+      <text x="496" y="692">valor_horas</text>
+      <text x="496" y="709">status</text>
+      <text x="496" y="726">criado_em · atualizado_em</text>
+      <text x="496" y="743" font-style="italic" fill="#8A7A63">extrato do banco de horas</text>
+    </g>
+    <g font-size="8.5" fill="#8A7A63" text-anchor="end" font-family="Consolas,monospace">
+      <text x="718" y="607">uuid</text><text x="718" y="624">uuid</text><text x="718" y="641">uuid?</text>
+      <text x="718" y="658">enum</text><text x="718" y="692">float8</text><text x="718" y="709">enum</text>
+    </g>
+  </g>
+
+  <!-- ══ Faixa: tabelas independentes ══ -->
+  <g>
+    <rect x="40" y="815" width="1100" height="110" rx="10" fill="none" stroke="#C9B99D" stroke-width="1.2" stroke-dasharray="6,5"/>
+    <text x="56" y="835" font-size="10.5" font-weight="700" fill="#8A7A63">TABELAS INDEPENDENTES — sem FK (consumidas pela aplicação)</text>
+
+    <rect x="60" y="845" width="250" height="66" rx="8" fill="#FFFDF8" stroke="#D8CBB4" stroke-width="1.1"/>
+    <path d="M68,845 h234 a8,8 0 0 1 8,8 v14 h-250 v-14 a8,8 0 0 1 8,-8 z" fill="#534AB7"/>
+    <text x="72" y="861" font-size="11" font-weight="800" fill="#FFF8EE">totens</text>
+    <g font-size="9" fill="#412402">
+      <text x="72" y="880">id varchar(50) (PK) · api_key_hash (UK)</text>
+      <text x="72" y="894">latitude · longitude · ativo</text>
+      <text x="72" y="907" font-style="italic" fill="#8A7A63">dispositivos confiáveis (quiosques)</text>
+    </g>
+
+    <rect x="335" y="845" width="250" height="66" rx="8" fill="#FFFDF8" stroke="#D8CBB4" stroke-width="1.1"/>
+    <path d="M343,845 h234 a8,8 0 0 1 8,8 v14 h-250 v-14 a8,8 0 0 1 8,-8 z" fill="#534AB7"/>
+    <text x="347" y="861" font-size="11" font-weight="800" fill="#FFF8EE">revoked_tokens</text>
+    <g font-size="9" fill="#412402">
+      <text x="347" y="880">id (PK) · token text (UK) · expires_at</text>
+      <text x="347" y="894">created_at</text>
+      <text x="347" y="907" font-style="italic" fill="#8A7A63">revogação de JWT (logout persistente)</text>
+    </g>
+
+    <rect x="610" y="845" width="250" height="66" rx="8" fill="#FFFDF8" stroke="#D8CBB4" stroke-width="1.1"/>
+    <path d="M618,845 h234 a8,8 0 0 1 8,8 v14 h-250 v-14 a8,8 0 0 1 8,-8 z" fill="#4A1B0C"/>
+    <text x="622" y="861" font-size="11" font-weight="800" fill="#FFF8EE">periodos_letivos</text>
+    <g font-size="9" fill="#412402">
+      <text x="622" y="880">id serial (PK) · ano (idx) · nome</text>
+      <text x="622" y="894">inicio · fim · letivo</text>
+      <text x="622" y="907" font-style="italic" fill="#8A7A63">calendário escolar (semestres, férias)</text>
+    </g>
+
+    <rect x="885" y="845" width="250" height="66" rx="8" fill="#FFFDF8" stroke="#D8CBB4" stroke-width="1.1"/>
+    <path d="M893,845 h234 a8,8 0 0 1 8,8 v14 h-250 v-14 a8,8 0 0 1 8,-8 z" fill="#4A1B0C"/>
+    <text x="897" y="861" font-size="11" font-weight="800" fill="#FFF8EE">dias_excecao_letivo</text>
+    <g font-size="9" fill="#412402">
+      <text x="897" y="880">id serial (PK) · data date (UK)</text>
+      <text x="897" y="894">descricao · letivo</text>
+      <text x="897" y="907" font-style="italic" fill="#8A7A63">feriados e sábados letivos pontuais</text>
+    </g>
+  </g>
+
+  <!-- ── Rodapé ── -->
+  <text x="40" y="942" font-size="9.5" fill="#8A7A63">Fonte da verdade: app/models/*.py · PostgreSQL 15 + pgvector · tipos com “?” são nullable · idx = indexado · atualizado em jul/2026</text>
+</svg>

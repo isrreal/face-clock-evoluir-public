@@ -86,7 +86,7 @@ make notebook
 
 ### Production deployment
 
-Production uses `docker-compose.prod.yml` with named images and persistent volumes. The backend is published only on localhost; the Cloudflare Tunnel is responsible for public HTTPS access. See [README-deploy.md](README-deploy.md) for the offline delivery and deployment runbook.
+Production uses `docker-compose.prod.yml` with named images and persistent volumes. The backend is published only on localhost; the Cloudflare Tunnel is responsible for public HTTPS access. See the [deployment guide](docs/deployment.md) for the generic delivery and operations workflow.
 
 ## Project structure
 
