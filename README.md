@@ -1,101 +1,146 @@
 # Face Clock Evoluir
 
-[![CI](https://github.com/isrreal/face-clock-evoluir/actions/workflows/ci.yml/badge.svg)](https://github.com/isrreal/face-clock-evoluir/actions/workflows/ci.yml)
+> **Documentation-only public technical case study derived from a production system.**
+>
+> The production source code, automated tests, biometric data, deployment configuration, and client-specific information remain private.
 
-Face Clock Evoluir is a workforce time-tracking system built around facial biometrics, geofencing, and deep-learning document classification.
+Face Clock Evoluir is a production attendance and workforce time-tracking system built around facial biometrics, geofencing, and deep-learning document classification.
+
+This public repository documents the system architecture, engineering decisions, security controls, and Machine Learning workflows without exposing proprietary implementation details or sensitive data.
 
 ![System architecture](architecture.svg)
 
-## Technology stack
+## Technology Stack
 
-| Layer | Technology | Role |
-| :--- | :--- | :--- |
-| Backend | `Python 3.10+` / `FastAPI` | API with deliberate sync and async handlers |
-| Database | `PostgreSQL 15` + `pgvector` | Relational persistence and vector KNN search |
-| Migrations | `Alembic` | Incremental schema versioning |
-| Face recognition | `InsightFace` (`buffalo_l`) | 512-dimensional face embeddings |
-| Image processing | `OpenCV` | Image decoding and color conversion |
-| Deep learning | `PyTorch` + `torchvision` | EfficientNet-B0 medical-document classifier |
-| OCR | `pytesseract` | Complementary text signal for document classification |
-| ML service | `FastAPI` + `httpx` | Isolated inference service (`ml-api`) |
-| Frontend | `HTML5 / CSS / JavaScript` | WebRTC and Geolocation API interface |
-| Infrastructure | `Docker Compose` + `Makefile` | Service orchestration and local workflows |
-| Remote access | `Cloudflare Tunnel` | HTTPS without exposing router ports |
+| Layer            | Technology                     | Role                                                             |
+| :--------------- | :----------------------------- | :--------------------------------------------------------------- |
+| Backend          | `Python 3.10+` / `FastAPI`     | HTTP API with deliberate synchronous and asynchronous boundaries |
+| Database         | `PostgreSQL 15` + `pgvector`   | Relational persistence and vector similarity search              |
+| Migrations       | `Alembic`                      | Incremental and reproducible schema versioning                   |
+| Face recognition | `InsightFace` (`buffalo_l`)    | Generation of 512-dimensional facial embeddings                  |
+| Image processing | `OpenCV`                       | Image decoding, validation, and color conversion                 |
+| Deep learning    | `PyTorch` + `torchvision`      | EfficientNet-B0 medical-document classifier                      |
+| OCR              | `pytesseract`                  | Complementary textual signals for document classification        |
+| ML service       | `FastAPI` + `httpx`            | Isolated model-inference service                                 |
+| Frontend         | `HTML5` / `CSS` / `JavaScript` | WebRTC camera capture and browser geolocation                    |
+| Infrastructure   | `Docker Compose` + `Makefile`  | Service orchestration and development workflows                  |
+| Remote access    | `Cloudflare Tunnel`            | HTTPS access without exposing router ports                       |
 
-## Engineering highlights
+## Engineering Highlights
 
-### Deliberate sync/async boundaries
+### Deliberate Sync/Async Boundaries
 
-FastAPI dispatches synchronous handlers to a thread pool and runs asynchronous handlers on the event loop. This project uses `def` for synchronous database access, CPU-bound face inference, and password hashing, while `async def` is reserved for fully awaitable paths such as `httpx.AsyncClient` calls to `ml-api` and file reads.
+FastAPI dispatches synchronous handlers to a thread pool and runs asynchronous handlers on the event loop.
 
-The rule is simple: if a handler touches a synchronous library, the handler stays synchronous. An `async def` function containing blocking work would freeze the event loop and reduce concurrency.
+The system uses synchronous handlers for operations involving synchronous database access, CPU-bound facial inference, and password hashing. Asynchronous handlers are reserved for fully awaitable workflows, such as HTTP communication with the isolated ML service and asynchronous file operations.
 
-### Face recognition
+The guiding rule is straightforward: a handler that depends on a blocking library remains synchronous. Running blocking work directly inside an `async def` handler could stall the event loop and reduce application concurrency.
 
-InsightFace's `buffalo_l` model generates normalized 512-dimensional embeddings. Because the vectors are normalized, cosine similarity is computed directly as a dot product. Each user may have multiple embeddings to represent changes in lighting, angle, and appearance.
+### Facial Recognition
 
-Punch verification uses multiple camera frames instead of a single image. The system computes the full frame-to-embedding similarity matrix, keeps the best match per frame, and aggregates those scores with a median. This reduces the influence of a single blurry or poorly lit frame.
+InsightFace's `buffalo_l` model generates normalized 512-dimensional facial embeddings. Because the vectors are normalized, cosine similarity can be calculated directly through their dot product.
 
-The totem mode performs 1:N identification through cosine-distance KNN in PostgreSQL with `pgvector`. Liveness checks reject static images, and a SHA-256 fingerprint prevents replaying a recent frame set.
+Each user may have multiple embeddings to represent differences in lighting, camera angle, appearance, and image quality.
 
-High-confidence matches can update the user's embedding set automatically, allowing the biometric profile to adapt over time without manual re-enrollment.
+Attendance verification uses multiple camera frames instead of relying on a single image. The system:
 
-### Medical-document classifier
+1. extracts embeddings from the captured frames;
+2. computes the frame-to-reference similarity matrix;
+3. retains the strongest match for each frame;
+4. aggregates the resulting scores using the median.
 
-The `ml/` module contains the training and evaluation pipeline for classifying medical documents as `atestado` or `nao_atestado`. Inference runs in the isolated `app/ml_service` container so the backend does not need to carry the full PyTorch runtime.
+This process reduces the influence of individual blurry, poorly lit, or misaligned frames.
 
-The model is an ImageNet-pretrained EfficientNet-B0 with selective fine-tuning. The final feature blocks and classifier are trainable by default, while earlier layers remain frozen. Training supports fixed train/validation splits, stratified K-fold cross-validation, and Optuna-based Bayesian optimization.
+Totem mode performs 1:N identification using cosine-distance KNN search in PostgreSQL with `pgvector`. Liveness validation rejects static images, while a SHA-256 fingerprint prevents recently captured frame sets from being replayed.
 
-CNN confidence can be combined with OCR signals. Human decisions feed approved samples back into the training dataset using an asymmetric agreement rule: an approved document is labeled as an atestado, while a rejected document is labeled as nao_atestado only when the ML model agrees.
+High-confidence matches may also update a user's biometric representation, allowing the embedding set to adapt gradually without requiring complete manual re-enrollment.
 
-### Security controls
+### Medical-Document Classification
 
-- JWT authentication protects application routes.
-- Revoked tokens are persisted in PostgreSQL, so logout survives restarts.
-- Passwords are never stored in plaintext: the system uses **bcrypt** through Passlib, with deliberate computational cost to make offline attacks harder. Verification compares the supplied secret with the hash and never recovers the original password.
-- Password resets use single-use, expiring tokens. A corrective migration invalidates legacy values that were not valid bcrypt hashes instead of preserving an insecure default.
-- Totems are authenticated with device API keys and provisioned through a maintenance PIN.
-- Punch routes never accept an unauthenticated `user_id` from the request body.
-- Biometric requests include replay protection and liveness checks.
-- Attached documents are protected against IDOR and deduplicated by document hash.
-- Face embeddings are handled as sensitive LGPD data.
-- First-run setup is automatically disabled after the first administrator is created.
+The production codebase contains a training and evaluation pipeline for classifying uploaded medical documents as either `atestado` or `nao_atestado`.
+
+Inference runs in an isolated ML service so that the primary backend does not need to include the complete PyTorch runtime.
+
+The classifier uses an ImageNet-pretrained EfficientNet-B0 with selective fine-tuning. The final feature blocks and classification layer remain trainable, while earlier layers are frozen by default.
+
+The training workflow supports:
+
+* fixed training and validation splits;
+* stratified K-fold cross-validation;
+* Optuna-based Bayesian hyperparameter optimization;
+* independent model evaluation;
+* combination of CNN confidence with OCR-derived signals.
+
+Human review decisions can feed approved samples back into the training dataset through an asymmetric agreement rule:
+
+* an approved document is labeled as `atestado`;
+* a rejected document is labeled as `nao_atestado` only when the ML model agrees with the human decision.
+
+This approach reduces the risk of adding ambiguous negative samples to the training data.
+
+### Security Controls
+
+The production system includes the following security measures:
+
+* JWT authentication for protected application routes;
+* persisted token revocation, allowing logout state to survive application restarts;
+* password hashing with **bcrypt** through Passlib;
+* single-use, expiring password-reset tokens;
+* device API keys and maintenance PINs for attendance terminals;
+* authenticated identity resolution for attendance operations;
+* liveness validation and replay protection for biometric requests;
+* protection against insecure direct object references for uploaded documents;
+* document deduplication using cryptographic hashes;
+* restricted handling of facial embeddings as sensitive personal data under Brazil's LGPD;
+* automatic disabling of first-run setup after the initial administrator is created.
+
+Passwords are never stored or recovered in plaintext. Verification compares a supplied password against its stored hash.
+
+A corrective database migration also invalidates legacy values that do not conform to valid bcrypt hashes rather than preserving insecure defaults.
 
 ### Geofencing
 
-Location validation uses the Haversine formula with coordinate validation and an elliptical perimeter check. The implementation lives in `app/services/location_service.py`.
+Location validation uses the Haversine formula together with coordinate validation and an elliptical perimeter model.
 
-## Running the project
+The system verifies whether an attendance request originates within the authorized geographic region while accounting for configurable latitude and longitude radii.
 
-### Development stack
+## System Architecture
 
-```bash
-cp .env.example .env
-make up
-```
-
-The development Compose file provides PostgreSQL, the backend, the ML inference service, optional training, notebooks, and an opt-in Cloudflare Tunnel profile.
-
-Useful commands:
-
-```bash
-make test
-make migrate
-make train
-make notebook
-```
-
-### Production deployment
-
-Production uses `docker-compose.prod.yml` with named images and persistent volumes. The backend is published only on localhost; the Cloudflare Tunnel is responsible for public HTTPS access. See the [deployment guide](docs/deployment.md) for the generic delivery and operations workflow.
-
-## Project structure
+The production architecture separates the main application, Machine Learning inference, persistence, and external access concerns.
 
 ```text
-app/                         FastAPI application and frontend
+Browser / Attendance Terminal
+            │
+            ▼
+      FastAPI Backend
+       │           │
+       │           ├── Authentication and authorization
+       │           ├── Attendance and geofencing
+       │           ├── Document workflows
+       │           └── Administrative operations
+       │
+       ├──────────────► PostgreSQL + pgvector
+       │
+       └──────────────► Isolated ML Inference Service
+                               │
+                               ├── Facial inference
+                               ├── Document classification
+                               └── OCR processing
+```
+
+Production deployment uses containerized services, persistent storage, explicit database migrations, and private HTTPS access through a Cloudflare Tunnel.
+
+The backend is bound locally, while the tunnel provides encrypted remote access without directly exposing application ports through the institution's router.
+
+## Production Codebase Structure
+
+The private production codebase follows a structure similar to the following:
+
+```text
+app/
 ├── api/                     HTTP routes
 ├── auth/                    Authentication and authorization
-├── core/                    Configuration, database, logging
+├── core/                    Configuration, database, and logging
 ├── models/                  SQLAlchemy models
 ├── repositories/            Data-access queries
 ├── schemas/                 Pydantic schemas
@@ -107,24 +152,73 @@ alembic/                     Database migrations
 docker/                      Backend, training, and inference Dockerfiles
 requirements/               Dependencies by environment and service
 tests/                       Automated test suite
-docs/                        Architecture and project documentation
+docs/                        Architecture and deployment documentation
 ```
 
-## Data model
+This structure is presented for architectural context. The corresponding proprietary source files are not included in this public repository.
+
+## Data Model
 
 ![Entity relationship diagram](er-diagram.svg)
 
-The `users` table is the center of the model, with relationships to time records, face embeddings, medical certificates, password-reset tokens, and bank-hour movements. Totems, revoked tokens, and academic-calendar tables support the application independently.
+The `users` table is at the center of the relational model, with relationships to:
 
-## Design principles
+* attendance records;
+* facial embeddings;
+* medical certificates;
+* password-reset tokens;
+* bank-hour movements.
 
-- Keep blocking work out of the event loop.
-- Isolate heavy ML dependencies from the main API.
-- Treat biometric data as sensitive data.
-- Prefer reproducible migrations and explicit configuration.
-- Validate production images without relying on development bind mounts.
-- Favor simple boundaries over premature service decomposition.
+Additional tables support attendance terminals, revoked authentication tokens, institutional settings, and the academic calendar.
 
-## License and project status
+## Quality and Validation
 
-This repository is a portfolio and study project. Its documentation emphasizes the technical reasoning behind the architecture, security controls, and ML pipeline.
+The private production codebase includes:
+
+* **115 automated tests**;
+* continuous integration;
+* API-route and service-level validation;
+* database-migration testing;
+* authentication and authorization checks;
+* biometric and document-processing tests;
+* production image validation.
+
+These tests and CI workflows belong to the private production repository and are not executed from this public documentation repository.
+
+## Design Principles
+
+* Keep blocking work outside the asynchronous event loop.
+* Isolate heavy Machine Learning dependencies from the primary API.
+* Treat biometric representations as sensitive data.
+* Use reproducible database migrations and explicit configuration.
+* Validate production containers without relying on development bind mounts.
+* Prefer clear architectural boundaries over premature service decomposition.
+* Combine automated decisions with human review when classification uncertainty is meaningful.
+* Avoid exposing proprietary code or identifiable institutional data in public artifacts.
+
+## Repository Scope and Project Status
+
+This repository is a **sanitized, documentation-only technical case study derived from a production system**.
+
+It is intended to demonstrate:
+
+* system architecture;
+* applied Machine Learning decisions;
+* backend and data-engineering practices;
+* biometric-security controls;
+* production deployment considerations;
+* technical reasoning behind the implementation.
+
+The following materials are intentionally excluded:
+
+* production source code;
+* automated test implementation;
+* CI configuration;
+* biometric images and facial embeddings;
+* medical documents;
+* credentials and environment files;
+* client-specific configuration;
+* operational deployment details;
+* identifiable employee, student, or institutional information.
+
+The diagrams and descriptions have been generalized to preserve confidentiality while accurately representing the engineering principles used in the production system.
