@@ -91,7 +91,7 @@ The production system includes the following security measures:
 * liveness validation and replay protection for biometric requests;
 * protection against insecure direct object references for uploaded documents;
 * document deduplication using cryptographic hashes;
-* restricted handling of facial embeddings as sensitive personal data under Brazil's LGPD;
+* restricted handling of facial embeddings as sensitive personal data under Brazil's LGPD — they do not directly expose the original image, but they remain subject to correlation, re-identification, and approximate inversion attacks, so they are protected as personal data rather than treated as anonymized;
 * automatic disabling of first-run setup after the initial administrator is created.
 
 Passwords are never stored or recovered in plaintext. Verification compares a supplied password against its stored hash.
