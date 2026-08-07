@@ -23,6 +23,7 @@ This public repository documents the system architecture, engineering decisions,
 | OCR              | `pytesseract`                  | Complementary textual signals for document classification        |
 | ML service       | `FastAPI` + `httpx`            | Isolated model-inference service                                 |
 | Frontend         | `HTML5` / `CSS` / `JavaScript` | WebRTC camera capture and browser geolocation                    |
+| Progressive web app | Web App Manifest + Service Worker | Installable on mobile without an app-store distribution       |
 | Infrastructure   | `Docker Compose` + `Makefile`  | Service orchestration and development workflows                  |
 | Remote access    | `Cloudflare Tunnel`            | HTTPS access without exposing router ports                       |
 
@@ -35,6 +36,23 @@ FastAPI dispatches synchronous handlers to a thread pool and runs asynchronous h
 The system uses synchronous handlers for operations involving synchronous database access, CPU-bound facial inference, and password hashing. Asynchronous handlers are reserved for fully awaitable workflows, such as HTTP communication with the isolated ML service and asynchronous file operations.
 
 The guiding rule is straightforward: a handler that depends on a blocking library remains synchronous. Running blocking work directly inside an `async def` handler could stall the event loop and reduce application concurrency.
+
+Where an asynchronous handler genuinely needs synchronous work — facial extraction during biometric enrollment, PDF page conversion, a sequence of ORM writes — that work is moved off the event loop explicitly rather than being allowed to block it.
+
+### Connection Pooling as a Concurrency Boundary
+
+A load test surfaced a failure mode worth documenting, because the obvious diagnosis was the wrong one.
+
+Under a burst of simultaneous logins, a share of requests failed with connection-pool timeouts. The apparent cause was an undersized pool. The actual cause was subtler: the login path queried the user record — implicitly opening a transaction — and then computed the bcrypt hash. Since a SQLAlchemy session holds its connection until the transaction ends, the connection stayed checked out for the entire duration of a deliberately expensive CPU operation that never touches the database.
+
+The arithmetic explains the ceiling directly. With a hash costing roughly 100 ms, a single pooled connection can serve at most about ten logins per second regardless of how much CPU capacity is idle. The system saturated its pool long before saturating any real resource.
+
+The resolution had two parts, in order of importance:
+
+1. release the database connection before the hash, so the pool is not held during CPU-bound work;
+2. size the pool explicitly, bounded by the database server's own connection limit divided across worker processes.
+
+The second alone would have raised the ceiling; only the first removes the coupling between password-hashing cost and database concurrency.
 
 ### Facial Recognition
 
@@ -78,6 +96,16 @@ Human review decisions can feed approved samples back into the training dataset 
 
 This approach reduces the risk of adding ambiguous negative samples to the training data.
 
+### Role-Based Access Control
+
+Access is governed by five roles rather than a binary administrator/employee split, following least privilege and separation of duties: a director role with full access including the audit trail, a people-management role, a device-and-credentials role, a read-only reporting role, and a standard employee role.
+
+Each route depends on a small set of reusable role combinations rather than ad-hoc conditionals scattered across handlers.
+
+The interesting constraint is privilege escalation, which is treated as a test case rather than an implementation detail. The same endpoint that lets the people-management role edit an employee record also carries the access-level field. Without a dedicated guard, that role could promote itself, or modify the account and biometrics of another privileged user. The rule enforced is that only the director role may grant an elevated role or modify an account that already holds one — with the single exception of a user editing their own record.
+
+The frontend centralizes the same role predicates to hide actions the backend would refuse, but the interface is never the authority; it only avoids dead clicks.
+
 ### Security Controls
 
 The production system includes the following security measures:
@@ -85,14 +113,19 @@ The production system includes the following security measures:
 * JWT authentication for protected application routes;
 * persisted token revocation, allowing logout state to survive application restarts;
 * password hashing with **bcrypt** through Passlib;
-* single-use, expiring password-reset tokens;
+* single-use, expiring password-reset tokens stored as hashes rather than as recoverable secrets;
+* brute-force lockout on login, terminal activation, and first-run setup;
+* a request body size limit enforced before parsing, including for chunked requests that declare no content length;
 * device API keys and maintenance PINs for attendance terminals;
 * authenticated identity resolution for attendance operations;
 * liveness validation and replay protection for biometric requests;
-* protection against insecure direct object references for uploaded documents;
+* protection against insecure direct object references for uploaded documents and biometric sample images;
 * document deduplication using cryptographic hashes;
+* an audit trail for sensitive administrative actions, storing the acting administrator's name as a snapshot so the record survives deletion of that account;
 * restricted handling of facial embeddings as sensitive personal data under Brazil's LGPD — they do not directly expose the original image, but they remain subject to correlation, re-identification, and approximate inversion attacks, so they are protected as personal data rather than treated as anonymized;
-* automatic disabling of first-run setup after the initial administrator is created.
+* a first-run setup route that additionally requires a deployment secret, and disables itself once the initial administrator exists.
+
+The setup secret deserves a note on reasoning. An empty user table is not a sufficient guard on its own: restoring a database backup or reverting a migration would reopen a publicly reachable bootstrap endpoint. Requiring a value known only to whoever holds the server configuration closes that window.
 
 Passwords are never stored or recovered in plaintext. Verification compares a supplied password against its stored hash.
 
@@ -102,7 +135,26 @@ A corrective database migration also invalidates legacy values that do not confo
 
 Location validation uses the Haversine formula together with coordinate validation and an elliptical perimeter model.
 
-The system verifies whether an attendance request originates within the authorized geographic region while accounting for configurable latitude and longitude radii.
+The system verifies whether an attendance request originates within the authorized geographic region. Attendance terminals with their own registered coordinates are validated against their own perimeter, which allows a site to have more than one marking point.
+
+### Working Time, Schedules, and Hour Banking
+
+Hour calculation does not assume a fixed workday. It combines three sources, in order of specificity: the employee's weekly schedule, which defines working days and the intervals within each day, including split and overnight shifts; the institutional calendar, which defines whether a day counts and what workload it expects; and the actual attendance records for the day.
+
+Schedule validation enforces that the sum of a day's intervals matches the declared daily workload, and rejects overlapping intervals. Calendar changes automatically reconcile the closed days they affect.
+
+Two deliberate decisions in the calculation are worth naming:
+
+* A day with an entry but no exit becomes a **pending item for human review**, not an automatic debit. A forgotten punch should not silently penalize an employee.
+* The expected daily workload is deducted once per day even when an employee opens and closes two cycles within it.
+
+### Attendance Receipts and Regulatory Scope
+
+Each attendance record carries a sequential number and a deterministic integrity hash, and employees can issue a receipt for their own records.
+
+The scope boundary is stated explicitly, both in the code and in the delivery documentation: this covers the *content* required of an attendance receipt under the applicable Brazilian regulation, but the system **is not a certified electronic time-recording program**. The receipt is returned as data rather than as a signed document, its electronic signature is an HMAC with a server key rather than a qualified digital certificate, and the regulation's audit-file formats are not implemented.
+
+Documenting that boundary was a deliberate engineering decision. Claiming partial regulatory compliance is worse than claiming none, because it invites the system to be relied upon in exactly the context it cannot support.
 
 ## System Architecture
 
@@ -169,21 +221,43 @@ The `users` table is at the center of the relational model, with relationships t
 * password-reset tokens;
 * bank-hour movements.
 
-Additional tables support attendance terminals, revoked authentication tokens, institutional settings, and the academic calendar.
+Additional tables support attendance terminals, revoked authentication tokens, the institutional calendar with its exception days, and the administrative audit trail.
+
+Deletion behavior is part of the model rather than an afterthought. Attendance records use a restrictive foreign key so that removing an employee cannot destroy their working-time history; the application refuses the deletion and directs the operator to deactivation instead. The audit trail, by contrast, keeps the acting administrator's name as a snapshot and nulls the reference, so a record of who did what survives the removal of the account that did it.
 
 ## Quality and Validation
 
 The private production codebase includes:
 
-* **115 automated tests**;
-* continuous integration;
+* **292 automated tests**, all passing against the delivered image;
+* continuous integration running the suite and applying the full migration chain to an empty PostgreSQL instance on every push;
 * API-route and service-level validation;
-* database-migration testing;
-* authentication and authorization checks;
+* authentication, authorization, and role-boundary checks;
 * biometric and document-processing tests;
-* production image validation.
+* production hardening checks (secure cookies, security headers, protected uploads);
+* a manual acceptance script for what automation cannot cover.
+
+Several tests exist specifically to pin down a concrete failure rather than to exercise a route: privilege escalation between roles, attendance without credentials, insecure direct object references on medical documents and biometric images, replay of reset tokens and of biometric frames, user enumeration through password recovery, uploads with a valid declared type and invalid content, and deletion of an employee who already has attendance history.
+
+The suite's boundaries are documented as explicitly as its coverage. It does not exercise end-to-end recognition through a real camera, anti-spoofing, browser-level frontend behavior, classifier accuracy as a metric, or migration against a populated legacy database.
 
 These tests and CI workflows belong to the private production repository and are not executed from this public documentation repository.
+
+## Measured Performance and Known Limits
+
+Load testing was run against a local instance with the face engine on **CPU**, and the results are documented as measured rather than as targets.
+
+| Scenario | Observed behavior |
+| :--- | :--- |
+| Simultaneous logins | Stable to 50; failures beyond that traced to the connection-pool issue described above, since corrected but not yet re-measured |
+| 1:N facial identification | No errors up to 20 concurrent requests, but latency grows sharply; practical interactive capacity is near 5 |
+| Mixed entry-time peak | No failures; facial latency dominates response time |
+
+Two honest caveats accompany those numbers. The concurrent identification requests used a single biometric identity, so they measure API and model concurrency rather than a realistic population of distinct identities. And the results reflect CPU execution; they cannot be extrapolated to a GPU deployment.
+
+The delivery documentation carries a corresponding catalog of known limitations, classified by severity, covering regulatory scope, capacity without a GPU, offline contingency, data-governance obligations that belong to the operating institution, and functionality deliberately left out of scope.
+
+Publishing measured limits alongside capabilities is intentional. A system described only by what it does well is not documented — it is advertised.
 
 ## Design Principles
 
@@ -194,6 +268,9 @@ These tests and CI workflows belong to the private production repository and are
 * Validate production containers without relying on development bind mounts.
 * Prefer clear architectural boundaries over premature service decomposition.
 * Combine automated decisions with human review when classification uncertainty is meaningful.
+* Hold a pooled resource only while it is actually in use.
+* Treat privilege escalation between roles as a test case, not an implementation detail.
+* State regulatory and capacity boundaries explicitly; partial compliance claimed as full is worse than none.
 * Avoid exposing proprietary code or identifiable institutional data in public artifacts.
 
 ## Repository Scope and Project Status

@@ -5,96 +5,103 @@ This guide describes a generic production workflow for Face Clock Evoluir. It is
 ## Prerequisites
 
 - Docker Engine and Docker Compose v2.
-- Internet access on the target host for public base images and the first InsightFace model download.
+- Internet access on the target host for public base images, outbound mail, and the encrypted tunnel.
+- Substantial free disk space: the exported image archive is large, because the ML runtime and model weights are embedded rather than downloaded at runtime.
 - Optional NVIDIA GPU and NVIDIA Container Toolkit for faster ML inference.
 
-## Build the production images
+## Delivery model
 
-Build the backend and ML inference images from the repository root:
+The target host receives prebuilt images and a small operational package. It does not receive source code, Python dependencies, or model weights as separate artifacts.
 
-```bash
-docker compose -f docker-compose.prod.yml build backend ml-api
-```
+Model weights are baked into the versioned images. This is a deliberate choice: the host performs no model download on first boot, and the image tag ties application code, dependencies, and model version to a single identifier. An offline or tightly controlled host can therefore be provisioned without runtime network access to model registries.
 
-The training and inference Dockerfiles are kept under `docker/`. The build context remains the repository root because the images copy application code, models, and dependency definitions from different top-level directories.
-
-## Prepare a portable delivery package
-
-For an offline or controlled delivery, export the custom images and assemble a package containing the production Compose file, environment template, and the selected inference model:
-
-```bash
-docker save faceclock-backend:latest faceclock-ml-api:latest -o faceclock-images.tar
-
-mkdir -p delivery/ml/models
-cp docker-compose.prod.yml .env.example delivery/
-cp ml/models/best_model_fold_1.pth delivery/ml/models/
-mv faceclock-images.tar delivery/
-tar czf faceclock-delivery.tar.gz delivery/
-```
-
-Public base images must also be transferred separately when the target host has no internet access.
+A release script builds both images, exports them to a single archive, generates a checksum, and assembles the package together with the production Compose file, the environment template, the operational scripts, and the delivery documentation.
 
 ## Configure the target host
 
 ```bash
 tar xzf faceclock-delivery.tar.gz
-cd delivery
+cd faceclock-delivery
+sha256sum -c faceclock-images.tar.sha256
 docker load -i faceclock-images.tar
 cp .env.example .env
 ```
 
-Set the real values in `.env` before starting the stack. At minimum, configure the database connection, a strong JWT secret, the public application URL, and tunnel credentials if remote HTTPS access is enabled.
+Set the real values in `.env` before starting the stack.
 
-Never commit the real `.env` file or place credentials in the Compose file. Generate secrets with a cryptographically secure tool, for example:
+### Independent secrets
+
+Several unrelated secrets are required, and they must be generated separately rather than reused across roles:
+
+| Purpose | Consequence of reuse |
+| :--- | :--- |
+| Session token signing | Compromise of any one secret would extend to session forgery |
+| First-run setup authorization | Whoever holds it could bootstrap an administrator account |
+| Attendance receipt signing | Receipt integrity would no longer be independently verifiable |
+| Terminal maintenance PIN | Terminal provisioning would be exposed |
+
+Generate each with a cryptographically secure tool:
 
 ```bash
 openssl rand -hex 32
 ```
 
+The deployment script validates that the required values are present, that none still contains a placeholder, and that the independent secrets differ from one another. The application itself refuses to start in production when a required value is missing, so validating early converts an opaque health-check timeout into a message naming the missing variable.
+
+Never commit the real environment file or place credentials in the Compose file.
+
+### Connection pool sizing
+
+The database pool is configured explicitly and applies **per worker process**. The ceiling per worker must fit within the database server's connection limit, minus reserved connections, divided by the number of workers. Raising the pool beyond that trades a pool timeout for a connection refusal from the database itself; increasing the server's own limit is the prerequisite for going further.
+
 ## Start and validate the stack
 
+A validated deployment script brings up the services in dependency order, waits for each health check, verifies mail connectivity without sending a message, connects the tunnel, and confirms the public URL answers over HTTPS. It aborts rather than leaving a half-configured system running.
+
 ```bash
-docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml ps
 docker compose -f docker-compose.prod.yml logs -f backend ml-api
+curl -s https://<your-domain>/health
 ```
 
-The backend runs database migrations during production startup. The first boot can take longer while the face-recognition model is downloaded. Verify health checks before testing authentication, document uploads, and biometric punches.
+The backend runs database migrations during production startup. The health endpoint reports database connectivity, writability of the upload directories, mail configuration, and whether the institutional calendar has been configured. The calendar signal is diagnostic rather than fatal, so that a fresh installation remains reachable for an administrator to complete that configuration.
+
+### Tunnel transport
+
+The tunnel is pinned to an HTTP/2 (TCP) transport rather than the default QUIC (UDP). On networks that degrade or block UDP, QUIC connections enter a reconnection loop and the application becomes intermittently slow behind the tunnel. This was diagnosed in practice, and the setting is preserved in both development and production configurations.
+
+## First use
+
+With an empty database, the application presents a first-run screen that creates the initial administrator. It requires the setup secret in addition to the account details, and disables itself afterward.
+
+The institutional calendar should be configured immediately after. Until it exists, working-time calculations treat every day as a standard working day.
 
 ## Persistence and backups
 
-Production data is stored in named Docker volumes for the database, uploaded documents, profile photos, face-recognition assets, and the ML dataset. Recreating containers does not remove these volumes.
+Production data is stored in named Docker volumes for the database, uploaded documents, profile photos, and the ML dataset. Recreating containers does not remove these volumes; only an explicit volume-removing teardown does.
 
-Back up the database regularly and test restoration separately:
+A backup script captures a consistent database dump together with the persisted files and writes checksums for verification. A companion restore script verifies those checksums before touching any data and requires explicit confirmation.
 
-```bash
-docker compose -f docker-compose.prod.yml exec db \
-  pg_dump -U "$DB_USER" "$DB_NAME" > backup_$(date +%F).sql
-```
-
-Do not use `docker compose down -v` unless deleting all persistent data is intentional.
+Backups must be scheduled by the operating institution — the script does not run itself. Copy each set to encrypted storage off the host, and exercise restoration periodically in a test environment rather than for the first time during an incident.
 
 ## Updates and rollback
 
-Build and export a new image package, transfer it to the host, load the images, and restart the stack:
-
-```bash
-docker load -i faceclock-images.tar
-docker compose -f docker-compose.prod.yml up -d
-```
-
-Keep the previous image package and database backup until the new version has passed its smoke tests. This provides a recoverable rollback path.
+Load the new image archive and re-run the validated deployment. Keep the previous archive and a fresh backup until the new version has passed its smoke tests; that pair is the rollback path.
 
 ## Optional GPU support
 
 Install the NVIDIA Container Toolkit and enable the GPU reservation in the production Compose file. The inference service detects CUDA through `torch.cuda.is_available()` and falls back to CPU when no GPU is available.
 
-## Operational checklist
+Note the boundary: this accelerates the document-classification service. Face recognition runs in the backend service, and accelerating it requires a CUDA provider available in that container as well.
 
-- [ ] Secrets are stored outside version control.
-- [ ] Database and upload volumes are backed up.
-- [ ] Health checks are green after startup.
-- [ ] Migrations completed successfully.
-- [ ] Authentication and a test punch were verified.
-- [ ] Public HTTPS access uses a trusted domain and tunnel configuration.
-- [ ] Previous images and backups remain available during rollout.
+## Operational responsibilities
+
+The software emits the signals; the surrounding operational practice belongs to the deploying organization.
+
+- [ ] Secrets are stored outside version control and generated independently.
+- [ ] Backups are **scheduled**, copied off-host, and encrypted.
+- [ ] Restoration has been tested outside of an incident.
+- [ ] The health endpoint is monitored, with an alert routed to a named owner.
+- [ ] Edge rate limiting is configured for authentication, password recovery, and terminal activation; in-application lockout is a second barrier, not the first.
+- [ ] Log rotation and retention are defined.
+- [ ] A data-protection policy exists covering legal basis, retention, and subject requests, given that facial biometrics are sensitive personal data.
