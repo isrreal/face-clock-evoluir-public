@@ -122,6 +122,8 @@ The production system includes the following security measures:
 * protection against insecure direct object references for uploaded documents and biometric sample images;
 * document deduplication using cryptographic hashes;
 * an audit trail for sensitive administrative actions, storing the acting administrator's name as a snapshot so the record survives deletion of that account;
+* context-aware output encoding in the administrative panel: user-controlled values are written through DOM construction with `textContent` and `addEventListener` rather than serialized into markup. HTML escaping does not protect a JavaScript string inside an inline handler, because the HTML parser decodes entities before the script is compiled and hands the quote back — so the fix removes the string boundary instead of escaping it;
+* a health endpoint that compares the applied migration revision against the one the running code expects, since a database answering `SELECT 1` reports healthy even when a column is missing;
 * restricted handling of facial embeddings as sensitive personal data under Brazil's LGPD — they do not directly expose the original image, but they remain subject to correlation, re-identification, and approximate inversion attacks, so they are protected as personal data rather than treated as anonymized;
 * a first-run setup route that additionally requires a deployment secret, and disables itself once the initial administrator exists.
 
@@ -229,8 +231,8 @@ Deletion behavior is part of the model rather than an afterthought. Attendance r
 
 The private production codebase includes:
 
-* **292 automated tests**, all passing against the delivered image;
-* continuous integration running the suite and applying the full migration chain to an empty PostgreSQL instance on every push;
+* **346 automated tests**, all passing against the delivered image;
+* continuous integration running the suite, applying the full migration chain to an empty PostgreSQL instance, auditing declared dependencies for known vulnerabilities, and validating documentation links on every push;
 * API-route and service-level validation;
 * authentication, authorization, and role-boundary checks;
 * biometric and document-processing tests;
@@ -242,6 +244,24 @@ Several tests exist specifically to pin down a concrete failure rather than to e
 The suite's boundaries are documented as explicitly as its coverage. It does not exercise end-to-end recognition through a real camera, anti-spoofing, browser-level frontend behavior, classifier accuracy as a metric, or migration against a populated legacy database.
 
 These tests and CI workflows belong to the private production repository and are not executed from this public documentation repository.
+
+### Auditing the Package, Not the Working Tree
+
+A passing suite says nothing about what was packaged. That distinction stopped being theoretical: a review of the built release — the images themselves and the documentation exactly as a client would receive it — found that the delivered inference image carried a classification model that had never been validated.
+
+The recorded checksum for the training checkpoint did not match the file on disk. The intuitive reading was a stale record, and it was wrong: the checksum was correct, and an unpromoted later experiment had overwritten the promoted checkpoint. The packaged ONNX model matched no versioned checkpoint at all, a divergence visible only by comparing per-image probabilities.
+
+The historical metrics did not reveal this, because they were not comparable to each other: each training run had used a different data split. Measuring both checkpoints on the same held-out test set, inside the packaged image and under the runtime that ships to the client, gave **95.31% for the promoted model against 76.56% for the one being delivered**.
+
+The root cause was not an isolated oversight. The documented export command could not run at all, because the dependencies its own script instructed the reader to install had never been declared. A broken official path pushes work toward ad-hoc execution, and provenance is lost there.
+
+Three corrections followed:
+
+* the release gate verified only that model files *existed*; existence was never in question, the pairing was. It now verifies checksums and reports expected against obtained;
+* two independent checksums prove each file against itself and neither proves that one was derived from the other, so the export step now records that link and the release verifies it;
+* the documented export path was restored to working order, and the export is reproducible — run twice, byte-for-byte identical.
+
+The generalizable lesson is not about machine learning. Test suites validate source code; they do not inspect the artifact a client installs. Auditing the package is a separate activity from testing the code, and it needs its own gate.
 
 ## Measured Performance and Known Limits
 
