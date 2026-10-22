@@ -1,12 +1,18 @@
 # Face Clock Evoluir
 
-> **Documentation-only public technical case study derived from a production system.**
+> **Documentation-only public technical case study derived from a private system currently in supervised pilot testing.**
 >
 > The production source code, automated tests, biometric data, deployment configuration, and client-specific information remain private.
 
-Face Clock Evoluir is a production attendance and workforce time-tracking system built around facial biometrics, geofencing, and deep-learning document classification.
+Face Clock Evoluir is an attendance and workforce time-tracking system built around facial biometrics, geofencing, and deep-learning document classification. Its current delivery is a supervised institutional pilot; it is not presented as a fully rolled-out production service or as a certified Brazilian electronic time-recording program.
 
 This public repository documents the system architecture, engineering decisions, security controls, and Machine Learning workflows without exposing proprietary implementation details or sensitive data.
+
+## Current Project Stage
+
+The latest project cycle prepared the `v1.3.0-rc.3` candidate for an accompanied institutional pilot. I personally deployed the system in the test environment, following the installation and institutional-setup flow and supporting the practical validation of devices and attendance journeys.
+
+That field step complements, rather than replaces, automated and browser-based checks. The institution's existing timekeeping system remains the official record during the pilot; the test installation does not feed payroll automatically. The public case study intentionally omits the institution's identity, domain, network configuration, credentials, biometric data, and test results tied to individual participants.
 
 ![System architecture](architecture.svg)
 
@@ -229,9 +235,10 @@ Deletion behavior is part of the model rather than an afterthought. Attendance r
 
 ## Quality and Validation
 
-The private production codebase includes:
+The private codebase includes:
 
-* **346 automated tests**, all passing against the delivered image;
+* targeted validation for the current `v1.3.0-rc.3` pilot candidate: **63 checks passed**, covering setup progression, role boundaries, rendered pages, and responsive layouts from 320 px upward;
+* the last full-suite record for the preceding candidate: **873 passed, 70 skipped, and 5 known failures** in existing dashboard and attendance tests when run on a Saturday. Those failures were documented rather than represented as resolved by the later visual candidate;
 * continuous integration running the suite, applying the full migration chain to an empty PostgreSQL instance, auditing declared dependencies for known vulnerabilities, and validating documentation links on every push;
 * API-route and service-level validation;
 * authentication, authorization, and role-boundary checks;
@@ -243,7 +250,7 @@ Several tests exist specifically to pin down a concrete failure rather than to e
 
 The suite's boundaries are documented as explicitly as its coverage. It does not exercise end-to-end recognition through a real camera, anti-spoofing, browser-level frontend behavior, classifier accuracy as a metric, or migration against a populated legacy database.
 
-These tests and CI workflows belong to the private production repository and are not executed from this public documentation repository.
+These tests and CI workflows belong to the private repository and are not executed from this public documentation repository. Field deployment adds a separate acceptance layer for real devices and operating conditions; it does not turn the pilot into a compliance certification.
 
 ### Auditing the Package, Not the Working Tree
 

@@ -1,6 +1,12 @@
-# Deployment guide
+# Deployment and pilot guide
 
-This guide describes a generic production workflow for Face Clock Evoluir. It is intentionally environment-agnostic: replace the example values with secrets and infrastructure settings managed by your organization.
+This guide describes a generic deployment workflow for Face Clock Evoluir. It is intentionally environment-agnostic: replace the example values with secrets and infrastructure settings managed by your organization.
+
+## Current delivery context
+
+The current `v1.3.0-rc.3` delivery has been installed personally in a supervised institutional test environment for pilot validation. That on-site work covered the installation path, institutional setup, device preparation, and practical checks of attendance flows.
+
+It remains a pilot: the institution's existing timekeeping system is the official record, and no payroll integration or claim of REP-P certification is implied. Site-specific domains, credentials, network settings, participant information, and test evidence remain private.
 
 ## Prerequisites
 
