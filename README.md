@@ -89,7 +89,7 @@ The private codebase contains a training and evaluation pipeline for classifying
 
 Inference runs in an isolated ML service through ONNX Runtime; CUDA and PyTorch runtime dependencies were removed from the deployed inference image.
 
-The inference image changed from 8.06 GB to 423 MB (94.8%) through removal of those runtime dependencies, export to ONNX Runtime, and packaging optimization. The reduction is not attributable to multi-stage builds alone. On 44 images with identical preprocessing, PyTorch-to-ONNX probability difference was at most 9.4e-05 and no decision changed at the tested threshold. This demonstrates parity on that set, not overall model quality.
+The MLOps path for CPU inference uses ONNX Runtime without CUDA/PyTorch runtime dependencies. Removing those dependencies, exporting to ONNX Runtime, and optimizing packaging reduced the inference image from 8.06 GB to 423 MB (94.8%). In a separate multi-stage Docker build comparison with the runtime held fixed, the build saved 32.9 MiB (7.4%); this isolated gain is distinct from the combined image reduction. On 44 images with identical preprocessing, PyTorch-to-ONNX probability difference was at most 9.4e-05 and no decision changed at the tested threshold. This demonstrates parity on that set, not overall model quality.
 
 The classifier is an ImageNet-pretrained EfficientNet-B0 with selective fine-tuning. The final feature blocks and classification layer remain trainable, while earlier layers are frozen by default.
 
