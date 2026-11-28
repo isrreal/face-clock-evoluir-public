@@ -36,8 +36,8 @@
 <!-- SERVICES -->
 <rect x="40" y="250" width="180" height="84" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="0.8"/>
 <text class="th" x="130" y="274" text-anchor="middle" fill="#4A1B0C">Face Service</text>
-<text class="ts" x="130" y="292" text-anchor="middle" fill="#993C1D">InsightFace buffalo_l</text>
-<text class="ts" x="130" y="308" text-anchor="middle" fill="#993C1D">512-dim embeddings</text>
+<text class="ts" x="130" y="292" text-anchor="middle" fill="#993C1D">YuNet + SFace · OpenCV DNN</text>
+<text class="ts" x="130" y="308" text-anchor="middle" fill="#993C1D">128-dim embeddings</text>
 <text class="tm" x="130" y="325" text-anchor="middle" fill="#4A1B0C">def · threadpool (CPU)</text>
 
 <rect x="250" y="250" width="180" height="84" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="0.8"/>
@@ -60,7 +60,7 @@
 <rect x="40" y="380" width="180" height="68" rx="8" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.8"/>
 <text class="th" x="130" y="404" text-anchor="middle" fill="#412402">pgvector</text>
 <text class="ts" x="130" y="422" text-anchor="middle" fill="#854F0B">PostgreSQL extension</text>
-<text class="ts" x="130" y="438" text-anchor="middle" fill="#854F0B">ANN similarity search</text>
+<text class="ts" x="130" y="438" text-anchor="middle" fill="#854F0B">Exact vector search</text>
 
 <rect x="250" y="380" width="180" height="68" rx="8" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.8"/>
 <text class="th" x="340" y="404" text-anchor="middle" fill="#412402">OpenCV</text>
@@ -69,7 +69,7 @@
 
 <rect x="460" y="380" width="180" height="68" rx="8" fill="#FAEEDA" stroke="#854F0B" stroke-width="0.8"/>
 <text class="th" x="550" y="404" text-anchor="middle" fill="#412402">EfficientNet-B0</text>
-<text class="ts" x="550" y="422" text-anchor="middle" fill="#854F0B">PyTorch fine-tune</text>
+<text class="ts" x="550" y="422" text-anchor="middle" fill="#854F0B">ONNX Runtime inference</text>
 <text class="ts" x="550" y="438" text-anchor="middle" fill="#854F0B">+ pytesseract OCR</text>
 
 <line x1="130" y1="448" x2="200" y2="508" class="arr" marker-end="url(#arrow)"/>
