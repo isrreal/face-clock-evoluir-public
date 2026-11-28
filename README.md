@@ -1,18 +1,18 @@
 # Face Clock Evoluir
 
-> **Documentation-only public technical case study derived from a private system currently in supervised pilot testing.**
+> **Documentation-only public technical case study derived from a private REP-P system undergoing homologation. The documented `v1.3.0-rc.3` deployment is in a test environment; deployment and homologation are separate statuses.**
 >
 > The production source code, automated tests, biometric data, deployment configuration, and client-specific information remain private.
 
-Face Clock Evoluir is an attendance and workforce time-tracking system built around facial biometrics, geofencing, and deep-learning document classification. Its current delivery is a supervised institutional pilot; it is not presented as a fully rolled-out production service or as a certified Brazilian electronic time-recording program.
+Face Clock Evoluir is an attendance and workforce time-tracking system built around facial biometrics, geofencing, and deep-learning document classification. The REP-P system is undergoing homologation, and the documented `v1.3.0-rc.3` deployment is in a test environment. The test deployment does not mean homologation, approval, or certification is complete.
 
 This public repository documents the system architecture, engineering decisions, security controls, and Machine Learning workflows without exposing proprietary implementation details or sensitive data.
 
-## Current Project Stage
+## Current Project Status
 
-The latest project cycle prepared the `v1.3.0-rc.3` candidate for an accompanied institutional pilot. I personally deployed the system in the test environment, following the installation and institutional-setup flow and supporting the practical validation of devices and attendance journeys.
+The REP-P system is undergoing homologation. The documented `v1.3.0-rc.3` deployment is in an institutional test environment. That deployment is separate from homologation and does not establish approval or certification. Calibration with the institution's real population remains necessary.
 
-That field step complements, rather than replaces, automated and browser-based checks. The institution's existing timekeeping system remains the official record during the pilot; the test installation does not feed payroll automatically. The public case study intentionally omits the institution's identity, domain, network configuration, credentials, biometric data, and test results tied to individual participants.
+The institution's existing timekeeping system remains the official record during testing; no payroll integration is implied. The public case study omits the institution's identity, domain, network configuration, credentials, biometric data, and test results tied to individual participants.
 
 ![System architecture](architecture.svg)
 
@@ -23,9 +23,9 @@ That field step complements, rather than replaces, automated and browser-based c
 | Backend          | `Python 3.10+` / `FastAPI`     | HTTP API with deliberate synchronous and asynchronous boundaries |
 | Database         | `PostgreSQL 15` + `pgvector`   | Relational persistence and vector similarity search              |
 | Migrations       | `Alembic`                      | Incremental and reproducible schema versioning                   |
-| Face recognition | `InsightFace` (`buffalo_l`)    | Generation of 512-dimensional facial embeddings                  |
+| Face recognition | OpenCV DNN · YuNet + SFace     | Current 128-dimensional facial embeddings; historical InsightFace used 512 dimensions |
 | Image processing | `OpenCV`                       | Image decoding, validation, and color conversion                 |
-| Deep learning    | `PyTorch` + `torchvision`      | EfficientNet-B0 medical-document classifier                      |
+| Document model   | EfficientNet-B0                | PyTorch training; ONNX Runtime inference                          |
 | OCR              | `pytesseract`                  | Complementary textual signals for document classification        |
 | ML service       | `FastAPI` + `httpx`            | Isolated model-inference service                                 |
 | Frontend         | `HTML5` / `CSS` / `JavaScript` | WebRTC camera capture and browser geolocation                    |
@@ -62,7 +62,7 @@ The second alone would have raised the ceiling; only the first removes the coupl
 
 ### Facial Recognition
 
-InsightFace's `buffalo_l` model generates normalized 512-dimensional facial embeddings. Because the vectors are normalized, cosine similarity can be calculated directly through their dot product.
+The current delivery uses YuNet for face detection and SFace for normalized 128-dimensional facial embeddings through OpenCV DNN. Earlier project documentation describes InsightFace (`buffalo_l`, 512 dimensions); that was a historical architecture. For normalized embeddings, cosine similarity can be calculated directly through their dot product.
 
 Each user may have multiple embeddings to represent differences in lighting, camera angle, appearance, and image quality.
 
@@ -79,13 +79,19 @@ Totem mode performs 1:N identification using cosine-distance KNN search in Postg
 
 High-confidence matches may also update a user's biometric representation, allowing the embedding set to adapt gradually without requiring complete manual re-enrollment.
 
+**Threshold benchmark.** On a public dataset, the 0.363 reference threshold (published for 1:1) accepted 45.4% of unknown people; at 0.50, 0.2% were accepted. This measures unknown-person acceptance only, not false rejection among enrolled users. Calibration with the institution's real population and gallery remains necessary.
+
+**Vector search.** Exact pgvector search had negligible cost in the measured attendance flow. At 1,000 vectors, exact search took 0.076 ms; HNSW took 0.04 ms with recall@1 of 0.915. The roughly 0.036 ms saving did not justify an 8.5% recall loss, so exact search was retained. This benchmark does not establish capacity for larger galleries.
+
 ### Medical-Document Classification
 
-The production codebase contains a training and evaluation pipeline for classifying uploaded medical documents as either `atestado` or `nao_atestado`.
+The private codebase contains a training and evaluation pipeline for classifying uploaded medical documents as either `atestado` or `nao_atestado`.
 
-Inference runs in an isolated ML service so that the primary backend does not need to include the complete PyTorch runtime.
+Inference runs in an isolated ML service through ONNX Runtime; CUDA and PyTorch runtime dependencies were removed from the deployed inference image.
 
-The classifier uses an ImageNet-pretrained EfficientNet-B0 with selective fine-tuning. The final feature blocks and classification layer remain trainable, while earlier layers are frozen by default.
+The inference image changed from 8.06 GB to 423 MB (94.8%) through removal of those runtime dependencies, export to ONNX Runtime, and packaging optimization. The reduction is not attributable to multi-stage builds alone. On 44 images with identical preprocessing, PyTorch-to-ONNX probability difference was at most 9.4e-05 and no decision changed at the tested threshold. This demonstrates parity on that set, not overall model quality.
+
+The classifier is an ImageNet-pretrained EfficientNet-B0 with selective fine-tuning. The final feature blocks and classification layer remain trainable, while earlier layers are frozen by default.
 
 The training workflow supports:
 
@@ -102,6 +108,10 @@ Human review decisions can feed approved samples back into the training dataset 
 
 This approach reduces the risk of adding ambiguous negative samples to the training data.
 
+### Attendance Backend Reliability
+
+The documented backend handles concurrent face extraction, idempotent attendance attempts, explicit workflow states, PostgreSQL transactions, and an auditable record trail, with targeted regression tests. These checks cover defined behaviors; they do not establish operational scale. The implementation and test files remain private.
+
 ### Role-Based Access Control
 
 Access is governed by five roles rather than a binary administrator/employee split, following least privilege and separation of duties: a director role with full access including the audit trail, a people-management role, a device-and-credentials role, a read-only reporting role, and a standard employee role.
@@ -114,7 +124,7 @@ The frontend centralizes the same role predicates to hide actions the backend wo
 
 ### Security Controls
 
-The production system includes the following security measures:
+The documented system design describes the following security measures:
 
 * JWT authentication for protected application routes;
 * persisted token revocation, allowing logout state to survive application restarts;
@@ -166,7 +176,7 @@ Documenting that boundary was a deliberate engineering decision. Claiming partia
 
 ## System Architecture
 
-The production architecture separates the main application, Machine Learning inference, persistence, and external access concerns.
+The documented architecture separates the main application, Machine Learning inference, persistence, and external access concerns.
 
 ```text
 Browser / Attendance Terminal
@@ -188,13 +198,13 @@ Browser / Attendance Terminal
                                └── OCR processing
 ```
 
-Production deployment uses containerized services, persistent storage, explicit database migrations, and private HTTPS access through a Cloudflare Tunnel.
+The documented deployment uses containerized services, persistent storage, explicit database migrations, and private HTTPS access through a Cloudflare Tunnel.
 
 The backend is bound locally, while the tunnel provides encrypted remote access without directly exposing application ports through the institution's router.
 
-## Production Codebase Structure
+## Private Codebase Structure
 
-The private production codebase follows a structure similar to the following:
+The private codebase follows a structure similar to the following:
 
 ```text
 app/
@@ -235,22 +245,18 @@ Deletion behavior is part of the model rather than an afterthought. Attendance r
 
 ## Quality and Validation
 
-The private codebase includes:
+The source code, automated tests, CI configuration, and release-run logs are private and are not included in this repository. The public documentation describes validation in these areas:
 
-* targeted validation for the current `v1.3.0-rc.3` pilot candidate: **63 checks passed**, covering setup progression, role boundaries, rendered pages, and responsive layouts from 320 px upward;
-* the last full-suite record for the preceding candidate: **873 passed, 70 skipped, and 5 known failures** in existing dashboard and attendance tests when run on a Saturday. Those failures were documented rather than represented as resolved by the later visual candidate;
-* continuous integration running the suite, applying the full migration chain to an empty PostgreSQL instance, auditing declared dependencies for known vulnerabilities, and validating documentation links on every push;
-* API-route and service-level validation;
-* authentication, authorization, and role-boundary checks;
-* biometric and document-processing tests;
-* production hardening checks (secure cookies, security headers, protected uploads);
-* a manual acceptance script for what automation cannot cover.
+* setup progression, role boundaries, rendered pages, and responsive behavior;
+* API-route and service-level behavior;
+* authentication, authorization, and role boundaries;
+* biometric and document processing;
+* security hardening, including cookies, headers, and protected uploads;
+* manual acceptance for behavior automation cannot cover.
 
-Several tests exist specifically to pin down a concrete failure rather than to exercise a route: privilege escalation between roles, attendance without credentials, insecure direct object references on medical documents and biometric images, replay of reset tokens and of biometric frames, user enumeration through password recovery, uploads with a valid declared type and invalid content, and deletion of an employee who already has attendance history.
+The documentation also describes regression cases for privilege escalation, unauthenticated attendance, insecure direct object references, token and frame replay, user enumeration, invalid uploads, and deletion of employees with attendance history. The private test implementation and run records are not available here, so this repository does not claim a consolidated test count or current full-suite pass rate.
 
-The suite's boundaries are documented as explicitly as its coverage. It does not exercise end-to-end recognition through a real camera, anti-spoofing, browser-level frontend behavior, classifier accuracy as a metric, or migration against a populated legacy database.
-
-These tests and CI workflows belong to the private repository and are not executed from this public documentation repository. Field deployment adds a separate acceptance layer for real devices and operating conditions; it does not turn the pilot into a compliance certification.
+The documented suite does not cover end-to-end recognition through a real camera, anti-spoofing, browser-level frontend behavior, classifier accuracy as a metric, or migration against a populated legacy database. A test-environment deployment is a separate validation layer; it does not establish homologation or regulatory certification.
 
 ### Auditing the Package, Not the Working Tree
 
@@ -277,7 +283,7 @@ Load testing was run against a local instance with the face engine on **CPU**, a
 | Scenario | Observed behavior |
 | :--- | :--- |
 | Simultaneous logins | Stable to 50; failures beyond that traced to the connection-pool issue described above, since corrected but not yet re-measured |
-| 1:N facial identification | No errors up to 20 concurrent requests, but latency grows sharply; practical interactive capacity is near 5 |
+| 1:N facial identification | No errors up to 20 concurrent requests in the controlled test, but latency grew sharply; the test used one biometric identity and does not establish multi-identity or operational capacity |
 | Mixed entry-time peak | No failures; facial latency dominates response time |
 
 Two honest caveats accompany those numbers. The concurrent identification requests used a single biometric identity, so they measure API and model concurrency rather than a realistic population of distinct identities. And the results reflect CPU execution; they cannot be extrapolated to a GPU deployment.
@@ -302,7 +308,7 @@ Publishing measured limits alongside capabilities is intentional. A system descr
 
 ## Repository Scope and Project Status
 
-This repository is a **sanitized, documentation-only technical case study derived from a production system**.
+This repository is a **sanitized, documentation-only technical case study derived from a private system**.
 
 It is intended to demonstrate:
 
@@ -325,4 +331,4 @@ The following materials are intentionally excluded:
 * operational deployment details;
 * identifiable employee, student, or institutional information.
 
-The diagrams and descriptions have been generalized to preserve confidentiality while accurately representing the engineering principles used in the production system.
+The diagrams and descriptions have been generalized to preserve confidentiality while accurately representing the engineering principles used in the private system.
