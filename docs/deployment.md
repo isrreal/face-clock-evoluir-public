@@ -1,19 +1,19 @@
-# Deployment and pilot guide
+# Deployment guide
 
 This guide describes a generic deployment workflow for Face Clock Evoluir. It is intentionally environment-agnostic: replace the example values with secrets and infrastructure settings managed by your organization.
 
 ## Current delivery context
 
-The current `v1.3.0-rc.3` delivery has been installed personally in a supervised institutional test environment for pilot validation. That on-site work covered the installation path, institutional setup, device preparation, and practical checks of attendance flows.
+The REP-P system is undergoing homologation. The documented `v1.3.0-rc.3` deployment is in an institutional test environment; test deployment and homologation are separate statuses, and the deployment does not mean approval or certification is complete. Calibration with the institution's real population remains necessary.
 
-It remains a pilot: the institution's existing timekeeping system is the official record, and no payroll integration or claim of REP-P certification is implied. Site-specific domains, credentials, network settings, participant information, and test evidence remain private.
+The institution's existing timekeeping system remains the official record during testing; no payroll integration is implied. Site-specific domains, credentials, network settings, participant information, and test evidence remain private.
 
 ## Prerequisites
 
 - Docker Engine and Docker Compose v2.
 - Internet access on the target host for public base images, outbound mail, and the encrypted tunnel.
-- Substantial free disk space: the exported image archive is large, because the ML runtime and model weights are embedded rather than downloaded at runtime.
-- Optional NVIDIA GPU and NVIDIA Container Toolkit for faster ML inference.
+- Check disk requirements for the complete exported package separately from the inference-image measurement; the current documented inference image is 423 MB.
+- The documented `v1.3.0-rc.3` inference target is CPU-only; a GPU deployment is not benchmarked here.
 
 ## Delivery model
 
@@ -94,11 +94,11 @@ Backups must be scheduled by the operating institution — the script does not r
 
 Load the new image archive and re-run the validated deployment. Keep the previous archive and a fresh backup until the new version has passed its smoke tests; that pair is the rollback path.
 
-## Optional GPU support
+## CPU inference image and ONNX parity
 
-Install the NVIDIA Container Toolkit and enable the GPU reservation in the production Compose file. The inference service detects CUDA through `torch.cuda.is_available()` and falls back to CPU when no GPU is available.
+The documented `v1.3.0-rc.3` inference target is a CPU-only server. Removing CUDA/PyTorch runtime dependencies, exporting the classifier to ONNX Runtime, and optimizing packaging reduced the inference image from 8.06 GB to 423 MB (94.8%). This combined change is not attributable to multi-stage builds alone.
 
-Note the boundary: this accelerates the document-classification service. Face recognition runs in the backend service, and accelerating it requires a CUDA provider available in that container as well.
+On 44 images with identical preprocessing, the maximum PyTorch-to-ONNX probability difference was 9.4e-05 and no decision changed at the tested threshold. This is a parity result for that image set; it does not establish general model quality, real-world performance, or GPU capacity.
 
 ## Operational responsibilities
 
