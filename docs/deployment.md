@@ -96,7 +96,7 @@ Load the new image archive and re-run the validated deployment. Keep the previou
 
 ## CPU inference image and ONNX parity
 
-The documented `v1.3.0-rc.3` inference target is a CPU-only server. Removing CUDA/PyTorch runtime dependencies, exporting the classifier to ONNX Runtime, and optimizing packaging reduced the inference image from 8.06 GB to 423 MB (94.8%). This combined change is not attributable to multi-stage builds alone.
+The documented `v1.3.0-rc.3` inference target is a CPU-only server. The MLOps path removes CUDA/PyTorch runtime dependencies, exports the classifier to ONNX Runtime, and optimizes image packaging. These combined changes reduced the inference image from 8.06 GB to 423 MB (94.8%). A separate multi-stage Docker build comparison, with the runtime held fixed, saved 32.9 MiB (7.4%); this isolated gain is distinct from the combined reduction.
 
 On 44 images with identical preprocessing, the maximum PyTorch-to-ONNX probability difference was 9.4e-05 and no decision changed at the tested threshold. This is a parity result for that image set; it does not establish general model quality, real-world performance, or GPU capacity.
 
